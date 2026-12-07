@@ -189,7 +189,28 @@ if uploaded is not None:
 elif chosen != "-":
     img = Image.open(Path(__file__).parent / "samples" / chosen)
 
+def looks_like_steel(pil_img):
+    """Heuristic input check: steel images are grayscale strips about 800x128 (aspect ~6.25)."""
+    w, h = pil_img.size
+    aspect = w / max(h, 1)
+    arr = np.asarray(pil_img.convert("RGB")).astype(np.int16)
+    colourfulness = float(np.abs(arr[..., 0] - arr[..., 1]).mean() + np.abs(arr[..., 1] - arr[..., 2]).mean())
+    problems = []
+    if not (4.0 <= aspect <= 9.0):
+        problems.append(f"its shape is {w}x{h} (steel strips are about 800x128)")
+    if colourfulness > 12:
+        problems.append("it is a colour image (steel images are grayscale)")
+    return problems
+
+
 if img is not None:
+    issues = looks_like_steel(img)
+    if issues:
+        st.error(
+            "This does not look like a steel-surface image: " + " and ".join(issues) + ". "
+            "The model was only trained on grayscale steel strips, so the result below is "
+            "not meaningful. Please upload an image like the samples."
+        )
     gray, x = preprocess(img)
     with st.spinner("Analysing..."):
         probs = predict_probs(models, weights, x, tta=tta)
@@ -199,7 +220,7 @@ if img is not None:
     found = [CLASSES[k] for k in range(NC) if masks[k].any()]
     if found:
         st.warning(f"Defects detected: {', '.join(found)}")
-    else:
+    elif not issues:
         st.success("No defects detected - surface looks clean.")
 
     c1, c2 = st.columns(2)
